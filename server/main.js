@@ -1,5 +1,6 @@
 import { Meteor } from 'meteor/meteor'
 import QrlNode from './qrlNode'
+import { admit } from './expensiveLimits'
 
 const ipTestnet = 'testnet-3.automated.theqrl.org'
 const ipMainnet = 'mainnet-2.automated.theqrl.org'
@@ -57,6 +58,21 @@ Meteor.startup(() => {
     }
   })
 
+  const limitedCall = (network, method, req, res, options, node) => {
+    const admission = admit(network, method, options)
+    if (!admission.release) {
+      console.log(`${req.connection.remoteAddress} -> ${network} ${method} rejected: ${admission.message}`)
+      JsonRoutes.sendResult(res, { code: admission.status, data: { error: admission.message }, headers })
+      return
+    }
+    console.log(`${req.connection.remoteAddress} -> ${network} ${method} accepted`)
+    const request = { ...options, address: Buffer.from(options.address.substring(1), 'hex') }
+    node.api(method, request)
+      .then(result => JsonRoutes.sendResult(res, { data: result, headers }))
+      .catch(error => JsonRoutes.sendResult(res, { data: error, headers }))
+      .finally(admission.release)
+  }
+
   // TESTNET
   // Routes - get
   JsonRoutes.add('get', '/grpc/testnet/:request', function (req, res, next) {
@@ -102,29 +118,17 @@ Meteor.startup(() => {
   // GetOTS route for testnet
   JsonRoutes.add('post', '/grpc/testnet/GetOTS', function (req, res, next) {
     const options = req.body
-    if (options.address) {
-      options.address = Buffer.from(options.address.substring(1), 'hex')
-    }
-    console.log(req.connection.remoteAddress + ' -> POST [Grpc/Testnet] GetOTS')
-    testnet
-      .api('GetOTS', options)
-      .then((result) => {
-        JsonRoutes.sendResult(res, {
-          data: result,
-          headers,
-        })
-      })
-      .catch((error) => {
-        JsonRoutes.sendResult(res, {
-          data: error,
-          headers,
-        })
-      })
+    limitedCall('testnet', 'GetOTS', req, res, options, testnet)
   })
   // Routes - post
   JsonRoutes.add('post', '/grpc/testnet/:request', function (req, res, next) {
     const id = req.params.request
     const options = req.body
+    const expensiveMethod = id === 'getOts' ? 'GetOTS' : id === 'getAddressState' ? 'GetAddressState' : id
+    if (expensiveMethod === 'GetOTS' || expensiveMethod === 'GetAddressState') {
+      limitedCall('testnet', expensiveMethod, req, res, options, testnet)
+      return
+    }
     if (options.address) {
       options.address = Buffer.from(options.address.substring(1), 'hex')
     }
@@ -203,29 +207,17 @@ Meteor.startup(() => {
   // GetOTS route for mainnet
   JsonRoutes.add('post', '/grpc/mainnet/GetOTS', function (req, res, next) {
     const options = req.body
-    if (options.address) {
-      options.address = Buffer.from(options.address.substring(1), 'hex')
-    }
-    console.log(req.connection.remoteAddress + ' -> POST [Grpc/Mainnet] GetOTS')
-    mainnet
-      .api('GetOTS', options)
-      .then((result) => {
-        JsonRoutes.sendResult(res, {
-          data: result,
-          headers,
-        })
-      })
-      .catch((error) => {
-        JsonRoutes.sendResult(res, {
-          data: error,
-          headers,
-        })
-      })
+    limitedCall('mainnet', 'GetOTS', req, res, options, mainnet)
   })
   // Routes - post
   JsonRoutes.add('post', '/grpc/mainnet/:request', function (req, res, next) {
     const id = req.params.request
     const options = req.body
+    const expensiveMethod = id === 'getOts' ? 'GetOTS' : id === 'getAddressState' ? 'GetAddressState' : id
+    if (expensiveMethod === 'GetOTS' || expensiveMethod === 'GetAddressState') {
+      limitedCall('mainnet', expensiveMethod, req, res, options, mainnet)
+      return
+    }
     if (options.address) {
       options.address = Buffer.from(options.address.substring(1), 'hex')
     }
