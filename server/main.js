@@ -124,8 +124,9 @@ Meteor.startup(() => {
   JsonRoutes.add('post', '/grpc/testnet/:request', function (req, res, next) {
     const id = req.params.request
     const options = req.body
-    if (id === 'GetOTS' || id === 'GetAddressState') {
-      limitedCall('testnet', id, req, res, options, testnet)
+    const expensiveMethod = id === 'getOts' ? 'GetOTS' : id === 'getAddressState' ? 'GetAddressState' : id
+    if (expensiveMethod === 'GetOTS' || expensiveMethod === 'GetAddressState') {
+      limitedCall('testnet', expensiveMethod, req, res, options, testnet)
       return
     }
     if (options.address) {
@@ -212,8 +213,9 @@ Meteor.startup(() => {
   JsonRoutes.add('post', '/grpc/mainnet/:request', function (req, res, next) {
     const id = req.params.request
     const options = req.body
-    if (id === 'GetOTS' || id === 'GetAddressState') {
-      limitedCall('mainnet', id, req, res, options, mainnet)
+    const expensiveMethod = id === 'getOts' ? 'GetOTS' : id === 'getAddressState' ? 'GetAddressState' : id
+    if (expensiveMethod === 'GetOTS' || expensiveMethod === 'GetAddressState') {
+      limitedCall('mainnet', expensiveMethod, req, res, options, mainnet)
       return
     }
     if (options.address) {
